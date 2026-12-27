@@ -87,9 +87,11 @@
   .tagfilter { flex: 0 1 auto; min-width: 0; min-height: 36px; padding: .3rem .65rem; font-size: .9rem;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tagfilter.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-  #statusSelect { flex: 1 1 0; }
+  #statusSelect { flex: 1 0 7.4rem; max-width: 12rem; }
+  #menuBtn { flex: none; margin-left: auto; }
+  #epicBtn { flex: none; }
   #viewTabs { flex: none; margin-left: auto; }
-  #status { margin-left: auto; }
+  #status { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   #addBtn { display: block; width: 100%; margin-top: .5rem; min-height: 36px; padding: 0; font-size: 1.3rem; line-height: 1; color: var(--accent); }
   header.top select { min-width: 0; width: auto; text-overflow: ellipsis; padding: .4rem 2rem .4rem .7rem; min-height: 36px; background-color: var(--card);
     appearance: none; -webkit-appearance: none;
@@ -209,11 +211,12 @@
     <div class="toprow">
       <button id="incBtn" class="tagfilter" data-filter="include"></button>
       <button id="excBtn" class="tagfilter" data-filter="exclude"></button>
-      <span id="status"></span>
+      <select id="statusSelect" aria-label="Visa status"></select>
       <button id="menuBtn" class="ghost" aria-label="Meny">⋯</button>
     </div>
     <div class="filterrow">
-      <select id="statusSelect" aria-label="Visa status"></select>
+      <button id="epicBtn" class="tagfilter"></button>
+      <span id="status"></span>
       <div class="tabs" id="viewTabs">
         <button data-view="list" class="on">Backlog</button>
         <button data-view="stats">Statistik</button>
@@ -607,6 +610,7 @@
     $('statsView').hidden = ui.view !== 'stats';
     document.querySelectorAll('#viewTabs button').forEach(b => b.classList.toggle('on', b.dataset.view === ui.view));
     renderTagFilters();
+    renderEpicBtn();
     if (ui.view === 'stats') { renderStats(); return; }
 
     // Statusfilter (antal räknas inom valda taggar)
@@ -637,6 +641,7 @@
       if (r.bottom > sr.bottom - 10 || r.top < sr.top) editing.scrollIntoView({ block: 'center' });
     }
   }
+  const EPIC = 'epic';
   function renderTagFilters() {
     const names = allTags().map(([t]) => t);
     for (const [btn, key, label, none] of [['incBtn', 'include', 'Visa', 'alla'], ['excBtn', 'exclude', 'Dölj', 'inga']]) {
@@ -644,9 +649,26 @@
       const sel = ui[key], b = $(btn);
       b.hidden = !names.length;
       b.classList.toggle('on', sel.length > 0);
-      b.textContent = label + ': ' + (!sel.length ? none : sel.length === 1 ? '#' + sel[0] : sel.length + ' taggar');
+      b.textContent = label + ': ' + (!sel.length ? none : sel.length === 1 ? '#' + sel[0] : sel.length + ' st');
     }
   }
+  // Förval: växlar mellan att bara visa #epic och att dölja #epic. Övriga dolda taggar behålls.
+  function renderEpicBtn() {
+    const only = ui.include.length === 1 && ui.include[0] === EPIC, hide = ui.exclude.includes(EPIC), b = $('epicBtn');
+    b.hidden = !data.items.some(it => it.tags.includes(EPIC));
+    b.classList.toggle('on', only || hide);
+    b.textContent = only ? 'Bara epic' : hide ? 'Ej epic' : 'Epic';
+    b.setAttribute('aria-label', only ? 'Visar bara epic. Tryck för att dölja epic.' : (hide ? 'Döljer epic. ' : '') + 'Tryck för att bara visa epic.');
+  }
+  $('epicBtn').addEventListener('click', () => {
+    if (ui.editingId) finishEdit(true);
+    if (ui.include.length === 1 && ui.include[0] === EPIC) {
+      ui.include = []; ui.exclude = [...ui.exclude, EPIC];
+    } else {
+      ui.include = [EPIC]; ui.exclude = ui.exclude.filter(t => t !== EPIC);
+    }
+    render(); scroller.scrollTo(0, 0);
+  });
   // Nederkant av den yta som inte täcks av bannern.
   const scroller = $('scroller');
   function autoGrow(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
