@@ -9,6 +9,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Backlog">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" href="/icon-192.png">
 <title>Backlog</title>
 <style>
   :root {
@@ -81,7 +84,9 @@
   #menuBtn { font-size: 1.3rem; line-height: 1; padding: 0 .7rem; }
 
   .filterrow { display: flex; align-items: center; gap: .5rem; margin-top: .5rem; }
-  #tagSelect { flex: 0 1 50%; }
+  .tagfilter { flex: 0 1 auto; min-width: 0; min-height: 36px; padding: .3rem .65rem; font-size: .9rem;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tagfilter.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   #statusSelect { flex: 1 1 0; }
   #viewTabs { flex: none; margin-left: auto; }
   #status { margin-left: auto; }
@@ -90,13 +95,6 @@
     appearance: none; -webkit-appearance: none;
     background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
     background-position: right .95rem center, right .65rem center; background-size: 5px 5px; background-repeat: no-repeat; }
-  .chips { display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; min-width: 0; }
-  .chips::-webkit-scrollbar { display: none; }
-  .chips.wrapping { flex-wrap: wrap; overflow: visible; }
-  .chip { flex: none; min-height: 34px; padding: .25rem .75rem; border-radius: 999px; font-size: .9rem;
-    border: 1px solid var(--line); background: var(--card); color: var(--text); }
-  .chip .n { opacity: .6; margin-left: .25rem; font-size: .8rem; }
-  .chip.tag.on { background: hsl(var(--h) 60% 45%); border-color: hsl(var(--h) 60% 45%); color: #fff; }
 
   /* ---- Lista ---- */
   ul.list { position: relative; list-style: none; margin: 0; padding: .5rem .75rem 1rem; }
@@ -138,8 +136,19 @@
   .seg button.on.s-new { background: var(--s-new-bg); color: var(--s-new-fg); border-color: var(--s-new-fg); font-weight: 600; }
   .seg button.on.s-open { background: var(--s-open-bg); color: var(--s-open-fg); border-color: var(--s-open-fg); font-weight: 600; }
   .seg button.on.s-done { background: var(--s-done-bg); color: var(--s-done-fg); border-color: var(--s-done-fg); font-weight: 600; }
-  .tagadd { display: flex; gap: .4rem; }
-  .tagadd button { white-space: nowrap; }
+  /* Sökbar tagglista (taggfiltren och rutan för ett item). Rutorna ligger högt så att tangentbordet inte täcker listan. */
+  #tagBox, #tagFilterBox { margin-top: calc(1rem + env(safe-area-inset-top)); }
+  .taglist { max-height: 34dvh; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 10px; outline: none; }
+  .taglist button { display: flex; align-items: center; gap: .5rem; width: 100%; min-height: 42px; padding: .3rem .7rem;
+    border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; text-align: left; }
+  .taglist button:last-child { border-bottom: 0; }
+  .taglist button.on { background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
+  .taglist .tagchip { font-size: .9rem; min-width: 0; overflow-wrap: anywhere; }
+  .taglist .n { color: var(--muted); font-size: .8rem; }
+  .taglist .mark { margin-left: auto; color: var(--accent); font-weight: 700; }
+  .taglist.exclude .on .tagchip { text-decoration: line-through; }
+  .taglist.exclude .mark { color: var(--err); }
+  .taglist .none { padding: .6rem .7rem; color: var(--muted); font-size: .9rem; }
   .row-btns { display: flex; gap: .5rem; }
   .row-btns > button { flex: 1; }
   details summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
@@ -198,7 +207,8 @@
 <div id="app" hidden>
   <header class="top"><div class="wrap">
     <div class="toprow">
-      <select id="tagSelect" aria-label="Visa tagg"></select>
+      <button id="incBtn" class="tagfilter" data-filter="include"></button>
+      <button id="excBtn" class="tagfilter" data-filter="exclude"></button>
       <span id="status"></span>
       <button id="menuBtn" class="ghost" aria-label="Meny">⋯</button>
     </div>
@@ -225,11 +235,8 @@
   <div class="card">
     <h1 id="tbTitle"></h1>
     <div class="lbl">Taggar</div>
-    <div class="chips wrapping" id="tbTags"></div>
-    <div class="tagadd">
-      <input id="tbNewTag" placeholder="Ny tagg" maxlength="30" autocomplete="off" enterkeyhint="done">
-      <button type="button" id="tbAdd">Lägg till</button>
-    </div>
+    <input id="tbSearch" placeholder="Sök eller skapa tagg" aria-label="Sök eller skapa tagg" maxlength="30" autocomplete="off" autocapitalize="off" enterkeyhint="done">
+    <div class="taglist" id="tbTags" tabindex="-1" autofocus></div>
     <div class="lbl">Status</div>
     <div class="seg" id="tbStatus">
       <button type="button" data-s="new" class="s-new">New</button>
@@ -244,9 +251,25 @@
   </div>
 </dialog>
 
+<!-- Taggfilter: visa / dölj -->
+<dialog id="tagFilterBox" class="small">
+  <div class="card">
+    <h1 id="tfTitle"></h1>
+    <p id="tfHint"></p>
+    <input id="tfSearch" placeholder="Sök tagg" aria-label="Sök tagg" maxlength="30" autocomplete="off" autocapitalize="off" enterkeyhint="done">
+    <div class="taglist" id="tfTags" tabindex="-1" autofocus></div>
+    <div class="row-btns">
+      <button type="button" id="tfClear">Rensa</button>
+      <button type="button" class="primary" id="tfClose">Klar</button>
+    </div>
+  </div>
+</dialog>
+
 <!-- Meny -->
 <dialog id="menu" class="small">
   <div class="menu">
+    <button id="fsBtn" hidden>Helskärm</button>
+    <p id="fsHint" hidden style="margin:0;color:var(--muted);font-size:.9rem">För helskärm: tryck på Dela i webbläsaren och välj ”Lägg till på hemskärmen”. Öppna sedan Backlog därifrån.</p>
     <button id="pwBtn">Byt lösenord</button>
     <button id="logoutBtn">Logga ut</button>
     <button id="menuClose" class="ghost">Stäng</button>
@@ -475,7 +498,7 @@
   // =====================================================================
   // data = { v: 2, items: [{ id, title, notes, tags[], status, created, updated }], log: [{ t, id, from, to }] }
   // Listans ordning = prioritet. Loggen får en rad när ett item skapas (from: null),
-  // vid varje statusbyte och när ett item tas bort (to: 'deleted').
+  // vid varje statusbyte och när ett item tas bort (to: 'deleted', med taggarna så att statistiken kan filtreras).
   const LABEL = { new: 'New', open: 'Open', done: 'Done', deleted: 'Borttagen' };
   const now = () => new Date().toISOString();
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -513,7 +536,7 @@
     it.status = to; it.updated = t;
   }
   function deleteItem(it) {
-    data.log.push({ t: now(), id: it.id, from: it.status, to: 'deleted' });
+    data.log.push({ t: now(), id: it.id, from: it.status, to: 'deleted', tags: it.tags });
     data.items = data.items.filter(x => x !== it);
   }
   const byId = id => data.items.find(x => x.id === id);
@@ -546,12 +569,16 @@
   const DRAFT = '__draft';
   // editingId: id för raden som redigeras inline (eller DRAFT för ett nytt item).
   // draftBefore: id för item:et som det nya ska hamna före (null = sist).
-  const ui = { view: 'list', status: 'active', tag: '', editingId: null, draftBefore: null, period: 'week', boxId: null };
+  const ui = { view: 'list', status: 'active', include: [], exclude: [], editingId: null, draftBefore: null, period: 'week', boxId: null };
   const STATUS_FILTERS = [['active', 'Aktiva'], ['new', 'New'], ['open', 'Open'], ['done', 'Done'], ['all', 'Alla']];
   const list = $('list');
 
   function matchesStatus(it, f) { return f === 'all' || (f === 'active' ? it.status !== 'done' : it.status === f); }
-  function matchesTags(it) { return !ui.tag || it.tags.includes(ui.tag); }
+  // Visa: minst en av de valda taggarna (inget valt = alla). Dölj: ingen av de valda taggarna.
+  function tagsMatch(tags) {
+    return (!ui.include.length || ui.include.some(t => tags.includes(t))) && !ui.exclude.some(t => tags.includes(t));
+  }
+  function matchesTags(it) { return tagsMatch(it.tags); }
   function visibleItems() { return data.items.filter(it => matchesStatus(it, ui.status) && matchesTags(it)); }
 
   function itemHtml(it) {
@@ -579,19 +606,13 @@
     $('listView').hidden = ui.view !== 'list';
     $('statsView').hidden = ui.view !== 'stats';
     document.querySelectorAll('#viewTabs button').forEach(b => b.classList.toggle('on', b.dataset.view === ui.view));
-    if (ui.view === 'stats') { $('tagSelect').hidden = true; renderStats(); return; }
+    renderTagFilters();
+    if (ui.view === 'stats') { renderStats(); return; }
 
     // Statusfilter (antal räknas inom valda taggar)
     const tagged = data.items.filter(matchesTags);
     $('statusSelect').innerHTML = STATUS_FILTERS.map(([k, l]) =>
       `<option value="${k}"${ui.status === k ? ' selected' : ''}>${l} (${tagged.filter(it => matchesStatus(it, k)).length})</option>`).join('');
-
-    // Taggfilter
-    const tags = allTags();
-    if (ui.tag && !tags.some(([n]) => n === ui.tag)) ui.tag = '';
-    $('tagSelect').hidden = tags.length === 0;
-    $('tagSelect').innerHTML = '<option value="">Alla taggar</option>' +
-      tags.map(([t, n]) => `<option value="${esc(t)}"${ui.tag === t ? ' selected' : ''}>#${esc(t)} (${n})</option>`).join('');
 
     const vis = visibleItems();
     const draftRow = ui.editingId === DRAFT ? `<li class="row" data-id="${DRAFT}">${editHtml('', '', 'new')}</li>` : '';
@@ -614,6 +635,16 @@
       const r = editing.getBoundingClientRect();
       const sr = scroller.getBoundingClientRect();
       if (r.bottom > sr.bottom - 10 || r.top < sr.top) editing.scrollIntoView({ block: 'center' });
+    }
+  }
+  function renderTagFilters() {
+    const names = allTags().map(([t]) => t);
+    for (const [btn, key, label, none] of [['incBtn', 'include', 'Visa', 'alla'], ['excBtn', 'exclude', 'Dölj', 'inga']]) {
+      ui[key] = ui[key].filter(t => names.includes(t));
+      const sel = ui[key], b = $(btn);
+      b.hidden = !names.length;
+      b.classList.toggle('on', sel.length > 0);
+      b.textContent = label + ': ' + (!sel.length ? none : sel.length === 1 ? '#' + sel[0] : sel.length + ' taggar');
     }
   }
   // Nederkant av den yta som inte täcks av bannern.
@@ -659,7 +690,7 @@
     if (keep && row && title) {
       if (id === DRAFT) {
         const status = ['new', 'open', 'done'].includes(ui.status) ? ui.status : 'new';
-        flashId = addItemAt(draftIndex(), title, notes, ui.tag ? [ui.tag] : [], status).id;
+        flashId = addItemAt(draftIndex(), title, notes, [...ui.include], status).id;
         changed = true;
       } else {
         const it = byId(id);
@@ -819,7 +850,59 @@
 
   // ---- Filter och flikar ----
   $('statusSelect').addEventListener('change', e => { ui.status = e.target.value; ui.editingId = null; render(); });
-  $('tagSelect').addEventListener('change', e => { ui.tag = e.target.value; ui.editingId = null; render(); });
+  // Gemensam tagglista. Sökningen matchar början av taggen eller början av något ord i den.
+  function searchTags(names, input) {
+    const q = normTag(input.value);
+    return q ? names.filter(t => t.startsWith(q) || t.split(/[\s\-_/]+/).some(w => w.startsWith(q))) : names;
+  }
+  function tagRowsHtml(names, selected, mark = '✓') {
+    const counts = new Map(allTags());
+    return names.map(t => {
+      const on = selected.includes(t);
+      return `<button type="button" class="${on ? 'on' : ''}" aria-pressed="${on}" data-tag="${esc(t)}"><span class="tagchip" style="--h:${tagHue(t)}">#${esc(t)}</span><span class="n">${counts.get(t) || 0}</span>${on ? `<span class="mark">${mark}</span>` : ''}</button>`;
+    }).join('');
+  }
+  // Behåll listans höjd medan man söker så att rutan inte hoppar.
+  function lockHeight(el) { el.style.minHeight = ''; el.style.minHeight = el.offsetHeight + 'px'; el.scrollTop = 0; }
+
+  const filterBox = $('tagFilterBox');
+  let filterKey = 'include';
+  function renderFilterBox() {
+    const names = searchTags(allTags().map(([t]) => t), $('tfSearch'));
+    $('tfTags').innerHTML = tagRowsHtml(names, ui[filterKey], filterKey === 'exclude' ? '✕' : '✓') || '<div class="none">Ingen tagg matchar.</div>';
+    $('tfClear').disabled = !ui[filterKey].length;
+  }
+  for (const id of ['incBtn', 'excBtn']) $(id).addEventListener('click', e => {
+    if (ui.editingId) finishEdit(true);
+    filterKey = e.currentTarget.dataset.filter;
+    const exc = filterKey === 'exclude';
+    $('tfTags').classList.toggle('exclude', exc);
+    $('tfSearch').value = '';
+    $('tfTitle').textContent = exc ? 'Dölj taggar' : 'Visa taggar';
+    $('tfHint').textContent = exc ? 'Items med någon av de valda taggarna döljs.' : 'Items med minst en av de valda taggarna visas. Inget valt = alla.';
+    renderFilterBox();
+    filterBox.showModal();
+    lockHeight($('tfTags'));
+  });
+  function toggleFilterTag(t) {
+    const other = filterKey === 'include' ? 'exclude' : 'include';
+    if (ui[filterKey].includes(t)) ui[filterKey] = ui[filterKey].filter(x => x !== t);
+    else { ui[filterKey] = [...ui[filterKey], t]; ui[other] = ui[other].filter(x => x !== t); }
+    $('tfSearch').value = '';
+    render(); renderFilterBox();
+  }
+  $('tfTags').addEventListener('click', e => { const b = e.target.closest('[data-tag]'); if (b) toggleFilterTag(b.dataset.tag); });
+  $('tfSearch').addEventListener('input', () => { renderFilterBox(); $('tfTags').scrollTop = 0; });
+  // Enter väljer den exakta träffen, annars den översta.
+  $('tfSearch').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    const q = normTag(e.target.value); if (!q) return;
+    const hits = searchTags(allTags().map(([t]) => t), e.target);
+    if (hits.length) toggleFilterTag(hits.includes(q) ? q : hits[0]);
+  });
+  $('tfClear').addEventListener('click', () => { ui[filterKey] = []; render(); renderFilterBox(); });
+  $('tfClose').addEventListener('click', () => filterBox.close());
   $('viewTabs').addEventListener('click', e => {
     const b = e.target.closest('[data-view]'); if (!b) return;
     if (ui.editingId) finishEdit(true);
@@ -834,7 +917,7 @@
     const it = byId(id); if (!it) return;
     ui.boxId = id;
     $('tbTitle').textContent = it.title;
-    $('tbNewTag').value = '';
+    $('tbSearch').value = '';
     const fmt = t => new Date(t).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
     $('tbHistory').querySelector('ul').innerHTML = data.log.filter(l => l.id === id).reverse()
       .map(l => `<li>${fmt(l.t)}: ${l.from ? `${LABEL[l.from]} → ${LABEL[l.to]}` : 'Skapad'}</li>`).join('');
@@ -842,33 +925,45 @@
     ui.boxOrder = allTags().map(([t]) => t);
     renderTagBox();
     box.showModal();
+    lockHeight($('tbTags'));
   }
   function renderTagBox() {
     const it = byId(ui.boxId); if (!it) return;
     document.querySelectorAll('#tbStatus button').forEach(b => b.classList.toggle('on', b.dataset.s === it.status));
-    const tags = new Set([...it.tags.filter(t => !ui.boxOrder.includes(t)), ...ui.boxOrder]);
-    $('tbTags').innerHTML = [...tags].map(t =>
-      `<button type="button" class="chip tag${it.tags.includes(t) ? ' on' : ''}" style="--h:${tagHue(t)}" data-tag="${esc(t)}">#${esc(t)}</button>`).join('')
-      || '<span style="color:var(--muted);font-size:.85rem">Inga taggar än – skriv en nedan.</span>';
+    const hits = searchTags(boxTags(it), $('tbSearch'));
+    const q = normTag($('tbSearch').value);
+    $('tbTags').innerHTML = tagRowsHtml(hits, it.tags)
+      + (q && !boxTags(it).includes(q) ? `<button type="button" data-create>+ Skapa <span class="tagchip" style="--h:${tagHue(q)}">#${esc(q)}</span></button>` : '')
+      || '<div class="none">Inga taggar än – skriv en ovan.</div>';
   }
-  function addBoxTags() {
+  // Senast använda först. Ordningen fryses medan rutan är öppen så att raderna inte byter plats; nya taggar läggs överst.
+  function boxTags(it) { return [...new Set([...it.tags.filter(t => !ui.boxOrder.includes(t)), ...ui.boxOrder])]; }
+  function toggleBoxTag(t) {
     const it = byId(ui.boxId); if (!it) return;
-    const add = $('tbNewTag').value.split(',').map(normTag).filter(t => t && !it.tags.includes(t));
-    $('tbNewTag').value = '';
-    if (!add.length) return;
-    it.tags.push(...add); it.updated = now(); markTagsUsed(add);
-    commit(); renderTagBox();
-  }
-  $('tbTags').addEventListener('click', e => {
-    const b = e.target.closest('[data-tag]'); const it = byId(ui.boxId); if (!b || !it) return;
-    const t = b.dataset.tag;
     if (it.tags.includes(t)) it.tags = it.tags.filter(x => x !== t);
     else { it.tags = [...it.tags, t]; markTagsUsed([t]); }
-    it.updated = now();
+    it.updated = now(); $('tbSearch').value = '';
     commit(); renderTagBox();
+  }
+  function createBoxTag() {
+    const it = byId(ui.boxId), t = normTag($('tbSearch').value); if (!it || !t) return;
+    if (!ui.boxOrder.includes(t)) ui.boxOrder.unshift(t);
+    if (!it.tags.includes(t)) toggleBoxTag(t);
+    $('tbTags').scrollTop = 0;
+  }
+  $('tbTags').addEventListener('click', e => {
+    if (e.target.closest('[data-create]')) return createBoxTag();
+    const b = e.target.closest('[data-tag]'); if (b) toggleBoxTag(b.dataset.tag);
   });
-  $('tbAdd').addEventListener('click', addBoxTags);
-  $('tbNewTag').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addBoxTags(); } });
+  $('tbSearch').addEventListener('input', () => { renderTagBox(); $('tbTags').scrollTop = 0; });
+  // Enter väljer den exakta träffen, annars den översta. Finns ingen träff skapas taggen.
+  $('tbSearch').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    const it = byId(ui.boxId), q = normTag(e.target.value); if (!it || !q) return;
+    const hits = searchTags(boxTags(it), e.target);
+    if (hits.length) toggleBoxTag(hits.includes(q) ? q : hits[0]); else createBoxTag();
+  });
   $('tbStatus').addEventListener('click', e => {
     const b = e.target.closest('[data-s]'); const it = byId(ui.boxId); if (!b || !it) return;
     setItemStatus(it, b.dataset.s); commit(); renderTagBox();
@@ -880,7 +975,6 @@
   });
   $('tbClose').addEventListener('click', () => box.close());
   box.addEventListener('close', () => {
-    if ($('tbNewTag').value.trim()) addBoxTags();
     const id = ui.boxId; ui.boxId = null;
     if (id) flash(id);
   });
@@ -896,7 +990,16 @@
   }
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 
-  function buckets(period, n = 12) {
+  // Items och loggrader som matchar taggfiltret. Borttagna items har kvar sina taggar på
+  // loggraden för borttagningen; äldre sådana rader saknar taggar och räknas som otaggade.
+  function filteredStats() {
+    const tags = new Map();
+    data.log.forEach(l => { if (l.to === 'deleted') tags.set(l.id, l.tags || []); });
+    data.items.forEach(it => tags.set(it.id, it.tags));
+    return { items: data.items.filter(matchesTags), log: data.log.filter(l => tagsMatch(tags.get(l.id) || [])) };
+  }
+
+  function buckets(log, period, n = 12) {
     const today = new Date(), out = [];
     for (let i = n - 1; i >= 0; i--) {
       let s, e, short, long;
@@ -911,7 +1014,7 @@
       }
       out.push({ s: +s, e: +e, short, long, created: 0, done: 0 });
     }
-    for (const l of data.log) {
+    for (const l of log) {
       const t = +new Date(l.t);
       const b = out.find(b => t >= b.s && t < b.e); if (!b) continue;
       if (l.from === null) b.created++;
@@ -921,18 +1024,19 @@
   }
 
   function renderStats() {
-    const created = data.log.filter(l => l.from === null).length;
-    const doneCount = data.items.filter(it => it.status === 'done').length;
-    const remaining = data.items.filter(it => it.status !== 'done').length;
+    const { items, log } = filteredStats();
+    const created = log.filter(l => l.from === null).length;
+    const doneCount = items.filter(it => it.status === 'done').length;
+    const remaining = items.filter(it => it.status !== 'done').length;
     // Ledtid: från skapad till senaste "done" för items som är klara nu.
     const lastDone = new Map();
-    data.log.forEach(l => { if (l.to === 'done') lastDone.set(l.id, l.t); });
-    const leads = data.items.filter(it => it.status === 'done' && lastDone.has(it.id))
+    log.forEach(l => { if (l.to === 'done') lastDone.set(l.id, l.t); });
+    const leads = items.filter(it => it.status === 'done' && lastDone.has(it.id))
       .map(it => (new Date(lastDone.get(it.id)) - new Date(it.created)) / 864e5).sort((a, b) => a - b);
     const median = leads.length ? leads[Math.floor(leads.length / 2)] : null;
     const fmtDays = d => d == null ? '–' : d < 1 ? '< 1 dag' : Math.round(d) + (Math.round(d) === 1 ? ' dag' : ' dagar');
 
-    const bs = buckets(ui.period);
+    const bs = buckets(log, ui.period);
     $('statsView').innerHTML = `
       <div class="tiles">
         <div class="tile"><div class="v">${created}</div><div class="k">Skapade totalt</div></div>
@@ -1029,11 +1133,20 @@
   $('menuClose').addEventListener('click', () => menu.close());
   // Tryck utanför en ruta stänger den – men bara om trycket både började och slutade utanför
   // (annars stängs taggrutan direkt av samma tryck som öppnade den).
-  for (const d of [box, menu]) {
+  for (const d of [box, menu, filterBox]) {
     let downOutside = false;
     d.addEventListener('pointerdown', e => { downOutside = e.target === d; });
     d.addEventListener('click', e => { if (e.target === d && downOutside) d.close(); downOutside = false; });
   }
+  // Helskärm: via knappen där webbläsaren stöder det, annars (iPhone) via hemskärmen.
+  const installed = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+  $('fsBtn').hidden = installed || !document.fullscreenEnabled;
+  $('fsHint').hidden = installed || !!document.fullscreenEnabled;
+  $('fsBtn').addEventListener('click', () => {
+    menu.close();
+    (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => {});
+  });
+  document.addEventListener('fullscreenchange', () => { $('fsBtn').textContent = document.fullscreenElement ? 'Avsluta helskärm' : 'Helskärm'; });
   $('pwBtn').addEventListener('click', () => { menu.close(); $('pwErr').textContent = ''; dlg.showModal(); $('newPw').focus(); });
   $('pwCancel').addEventListener('click', () => dlg.close());
   $('pwForm').addEventListener('submit', async e => {
