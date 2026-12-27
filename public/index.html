@@ -81,7 +81,12 @@
   #menuBtn { font-size: 1.3rem; line-height: 1; padding: 0 .7rem; }
 
   .filterrow { display: flex; align-items: center; gap: .5rem; margin-top: .5rem; }
-  .filterrow select { flex: 1 1 0; min-width: 0; width: auto; text-overflow: ellipsis; padding: .4rem 2rem .4rem .7rem; min-height: 36px; background-color: var(--card);
+  #tagSelect { flex: 0 1 50%; }
+  #statusSelect { flex: 1 1 0; }
+  #viewTabs { flex: none; margin-left: auto; }
+  #status { margin-left: auto; }
+  #addBtn { display: block; width: 100%; margin-top: .5rem; min-height: 36px; padding: 0; font-size: 1.3rem; line-height: 1; color: var(--accent); }
+  header.top select { min-width: 0; width: auto; text-overflow: ellipsis; padding: .4rem 2rem .4rem .7rem; min-height: 36px; background-color: var(--card);
     appearance: none; -webkit-appearance: none;
     background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
     background-position: right .95rem center, right .65rem center; background-size: 5px 5px; background-repeat: no-repeat; }
@@ -94,20 +99,14 @@
   .chip.tag.on { background: hsl(var(--h) 60% 45%); border-color: hsl(var(--h) 60% 45%); color: #fff; }
 
   /* ---- Lista ---- */
-  ul.list { position: relative; list-style: none; margin: 0; padding: .2rem .75rem 1rem; }
-  .row { position: relative; }
-  .ins { height: 18px; display: flex; align-items: center; justify-content: center; }
-  .ins button { min-height: 0; height: 18px; width: 72px; padding: 0; border: 0; background: transparent;
-    color: var(--muted); opacity: .5; font-size: 1rem; line-height: 1; border-radius: 6px; }
-  .ins button:hover, .ins button:focus-visible { opacity: 1; color: var(--accent); }
-  body.is-dragging .ins button { visibility: hidden; }
+  ul.list { position: relative; list-style: none; margin: 0; padding: .5rem .75rem 1rem; }
+  .row { position: relative; margin-bottom: 4px; }
 
-  .item { display: grid; grid-template-columns: 1fr auto; align-items: center;
-    background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0 0 0 .7rem;
-    transition: background-color .4s; }
+  .item { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0 .7rem;
+    transition: background-color .4s; touch-action: manipulation; }
   .item.flash { background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
   .row.dragging { z-index: 3; }
-  .row.dragging .item { box-shadow: 0 6px 20px rgba(0,0,0,.25); transition: none; }
+  .row.dragging .item { box-shadow: 0 6px 20px rgba(0,0,0,.25); border-color: var(--accent); transform: scale(1.02); transition: none; }
   .item .body { min-width: 0; cursor: pointer; padding: .45rem 0; display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .4rem;
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .item .title { overflow-wrap: anywhere; }
@@ -115,10 +114,8 @@
   .item .note { color: var(--muted); font-size: .8rem; }
   .tagchip { font-size: .75rem; padding: .05rem .5rem; border-radius: 999px;
     background: hsl(var(--h) 60% var(--tag-l-bg)); color: hsl(var(--h) 55% var(--tag-l-fg)); }
-  .handle { touch-action: none; cursor: grab; color: var(--muted); align-self: stretch; display: grid; place-items: center;
-    width: 44px; font-size: 1.1rem; letter-spacing: -2px; user-select: none; -webkit-user-select: none; }
-  .row.dragging .handle { cursor: grabbing; color: var(--accent); }
-  body.is-dragging { user-select: none; -webkit-user-select: none; }
+  body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+  body.is-dragging .item .body { cursor: grabbing; }
   .item.pressing { background: color-mix(in srgb, var(--text) 6%, var(--card)); }
 
   /* Inline-redigering */
@@ -201,18 +198,18 @@
 <div id="app" hidden>
   <header class="top"><div class="wrap">
     <div class="toprow">
+      <select id="tagSelect" aria-label="Visa tagg"></select>
+      <span id="status"></span>
+      <button id="menuBtn" class="ghost" aria-label="Meny">⋯</button>
+    </div>
+    <div class="filterrow">
+      <select id="statusSelect" aria-label="Visa status"></select>
       <div class="tabs" id="viewTabs">
         <button data-view="list" class="on">Backlog</button>
         <button data-view="stats">Statistik</button>
       </div>
-      <span class="spacer"></span>
-      <span id="status"></span>
-      <button id="menuBtn" class="ghost" aria-label="Meny">⋯</button>
     </div>
-    <div class="filterrow" id="filters">
-      <select id="statusSelect" aria-label="Visa status"></select>
-      <select id="tagSelect" aria-label="Visa tagg"></select>
-    </div>
+    <button id="addBtn" aria-label="Lägg till item överst">+</button>
   </div></header>
 
   <main id="scroller">
@@ -223,7 +220,7 @@
   </main>
 </div>
 
-<!-- Långt tryck: taggar, status, ta bort -->
+<!-- Dubbelklick: taggar, status, ta bort -->
 <dialog id="tagBox" class="small">
   <div class="card">
     <h1 id="tbTitle"></h1>
@@ -276,7 +273,8 @@
   const ITERATIONS = 600000;
   const STORE = 'backlogen-auth';
   const AUTOSAVE_MS = 1000;
-  const LONG_PRESS_MS = 500;
+  const LONG_PRESS_MS = 400;
+  const DOUBLE_TAP_MS = 350;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -556,36 +554,32 @@
   function matchesTags(it) { return !ui.tag || it.tags.includes(ui.tag); }
   function visibleItems() { return data.items.filter(it => matchesStatus(it, ui.status) && matchesTags(it)); }
 
-  const insBtn = before => `<div class="ins"><button data-ins="${before || ''}" aria-label="Lägg till item här">+</button></div>`;
-
   function itemHtml(it) {
-    if (ui.editingId === it.id) return editHtml(it.id, it.title, it.notes || '', it.status);
+    if (ui.editingId === it.id) return editHtml(it.title, it.notes || '', it.status);
     return `<div class="item s-${it.status}">
         <div class="body" data-act="edit">
           <span class="title">${esc(it.title)}</span>
           ${it.tags.map(t => `<span class="tagchip" style="--h:${tagHue(t)}">#${esc(t)}</span>`).join('')}
           ${it.notes ? '<span class="note" title="Har beskrivning">📝</span>' : ''}
         </div>
-        <div class="handle" aria-label="Dra för att flytta">⋮⋮</div>
       </div>`;
   }
-  function editHtml(id, title, notes, status) {
+  function editHtml(title, notes, status) {
     return `<div class="item editing s-${status}">
         <div class="edit">
           <input class="e-title" value="${esc(title)}" placeholder="Rubrik" maxlength="300" autocomplete="off" enterkeyhint="done">
           <textarea class="e-notes" rows="1" placeholder="Beskrivning">${esc(notes)}</textarea>
         </div>
-        ${id === DRAFT ? '<div></div>' : '<div class="handle" aria-label="Dra för att flytta">⋮⋮</div>'}
       </div>`;
   }
 
   function render() {
     if (!data) return;
-    $('filters').hidden = ui.view !== 'list';
+    $('statusSelect').hidden = $('addBtn').hidden = ui.view !== 'list';
     $('listView').hidden = ui.view !== 'list';
     $('statsView').hidden = ui.view !== 'stats';
     document.querySelectorAll('#viewTabs button').forEach(b => b.classList.toggle('on', b.dataset.view === ui.view));
-    if (ui.view === 'stats') { renderStats(); return; }
+    if (ui.view === 'stats') { $('tagSelect').hidden = true; renderStats(); return; }
 
     // Statusfilter (antal räknas inom valda taggar)
     const tagged = data.items.filter(matchesTags);
@@ -599,16 +593,15 @@
     $('tagSelect').innerHTML = '<option value="">Alla taggar</option>' +
       tags.map(([t, n]) => `<option value="${esc(t)}"${ui.tag === t ? ' selected' : ''}>#${esc(t)} (${n})</option>`).join('');
 
-    // Items, med ett "+" ovanför varje rad och ett efter sista raden.
     const vis = visibleItems();
-    const draftRow = ui.editingId === DRAFT ? `<li class="row" data-id="${DRAFT}">${insBtn(null)}${editHtml(DRAFT, '', '', 'new')}</li>` : '';
+    const draftRow = ui.editingId === DRAFT ? `<li class="row" data-id="${DRAFT}">${editHtml('', '', 'new')}</li>` : '';
     let html = '';
     for (const it of vis) {
       if (draftRow && ui.draftBefore === it.id) html += draftRow;
-      html += `<li class="row" data-id="${it.id}">${insBtn(it.id)}${itemHtml(it)}</li>`;
+      html += `<li class="row" data-id="${it.id}">${itemHtml(it)}</li>`;
     }
     if (draftRow && (!ui.draftBefore || !vis.some(it => it.id === ui.draftBefore))) html += draftRow;
-    html += `<li class="ins-end">${insBtn(null)}${!vis.length && !draftRow ? `<div class="empty">${data.items.length ? 'Inga items matchar filtret.' : 'Backloggen är tom.'} Tryck på + för att lägga till.</div>` : ''}</li>`;
+    if (!html) html = `<li class="empty">${data.items.length ? 'Inga items matchar filtret.' : 'Backloggen är tom.'} Tryck på + för att lägga till.</li>`;
     list.innerHTML = html;
 
     // Fokus i raden som redigeras.
@@ -642,10 +635,12 @@
     ui.editingId = id;
     render();
   }
-  function startDraft(before) {
+  // Nytt item överst bland de synliga.
+  function startDraft() {
     if (ui.editingId) finishEdit(true);
     ui.editingId = DRAFT;
-    ui.draftBefore = before || null;
+    const first = visibleItems()[0];
+    ui.draftBefore = first ? first.id : null;
     render();
   }
   function draftIndex() {
@@ -680,7 +675,7 @@
   }
 
   // Ett tryck utanför raden som redigeras avslutar redigeringen. Det görs först när trycket
-  // är klart, så att samma tryck kan öppna en annan rad eller ett "+".
+  // är klart, så att samma tryck kan öppna en annan rad eller "+".
   let pointerIsDown = false, pendingFinish = false;
   document.addEventListener('pointerdown', e => {
     pointerIsDown = true;
@@ -705,38 +700,51 @@
   });
   list.addEventListener('input', e => { if (e.target.classList.contains('e-notes')) autoGrow(e.target); });
 
-  list.addEventListener('click', e => {
-    if (drag || Date.now() - suppressClickUntil < 0) return;
-    const ins = e.target.closest('[data-ins]');
-    if (ins) { const before = ins.dataset.ins; pendingFinish = false; startDraft(before); return; }
+  $('addBtn').addEventListener('click', () => { pendingFinish = false; startDraft(); });
+
+  // Ett klick redigerar raden direkt (utan väntan, annars öppnar iOS inte tangentbordet).
+  // Kommer ett andra klick på samma ställe strax efter öppnas i stället rutan för taggar/status.
+  // Läget jämförs, inte elementet, eftersom listan kan ha ritats om eller scrollat däremellan.
+  let lastTap = null;
+  scroller.addEventListener('click', e => {
+    if (drag || Date.now() < suppressClickUntil) return;
+    const tap = lastTap; lastTap = null;
+    if (tap && Date.now() - tap.t < DOUBLE_TAP_MS && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30) {
+      finishEdit(true);
+      openTagBox(tap.id);
+      return;
+    }
     const body = e.target.closest('[data-act="edit"]');
-    if (body) { const id = body.closest('.row').dataset.id; pendingFinish = false; startEdit(id); }
+    if (!body) return;
+    const id = body.closest('.row').dataset.id;
+    lastTap = { id, t: Date.now(), x: e.clientX, y: e.clientY };
+    pendingFinish = false; startEdit(id);
   });
 
-  // ---- Långt tryck: öppnar rutan för taggar ----
+  // ---- Långt tryck: raden lossnar och kan dras ----
   let press = null, suppressClickUntil = 0;
-  list.addEventListener('contextmenu', e => { if (e.target.closest('.body')) e.preventDefault(); });
+  list.addEventListener('contextmenu', e => { if (drag || e.target.closest('.body')) e.preventDefault(); });
+  // Hindrar att listan scrollar i stället när raden har lossnat.
+  const blockScroll = e => { if (drag && e.cancelable) e.preventDefault(); };
+  list.addEventListener('touchmove', blockScroll, { passive: false });
   list.addEventListener('pointerdown', e => {
-    if (e.target.closest('.handle')) return startDrag(e);
+    if (drag || !e.isPrimary) return;
     const body = e.target.closest('.body'); if (!body) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    cancelPress();
+    // Touch-händelser går till elementet där trycket började, även om listan ritas om under tiden.
+    e.target.addEventListener('touchmove', blockScroll, { passive: false });
     const item = body.closest('.item'), id = body.closest('.row').dataset.id;
+    const { pointerId, clientX: x, clientY: y } = e;
     item.classList.add('pressing');
-    press = { x: e.clientX, y: e.clientY, item, fired: false,
-      t: setTimeout(() => {
-        press.fired = true; item.classList.remove('pressing');
-        if (navigator.vibrate) navigator.vibrate(15);
-        if (pendingFinish) finishEdit(true);
-        openTagBox(id);
-      }, LONG_PRESS_MS) };
+    press = { x, y, item, t: setTimeout(() => { cancelPress(); startDrag(id, pointerId, y); }, LONG_PRESS_MS) };
   });
   function cancelPress() { if (!press) return; clearTimeout(press.t); press.item.classList.remove('pressing'); press = null; }
   list.addEventListener('pointermove', e => {
     if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) cancelPress();
     if (drag) { drag.y = e.clientY; positionDrag(); }
   });
-  list.addEventListener('pointerup', e => {
-    if (press && press.fired) suppressClickUntil = Date.now() + 400;
+  list.addEventListener('pointerup', () => {
     cancelPress();
     endDrag();
   });
@@ -747,18 +755,15 @@
   // tillbaka till de platser i den fullständiga listan som de synliga items hade,
   // så dolda (filtrerade) items ligger kvar där de var.
   let drag = null;
-  function startDrag(e) {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    e.preventDefault();
-    if (ui.editingId) { pendingFinish = false; finishEdit(true); }
-    const handle = list.querySelector(`.row[data-id="${e.target.closest('.row').dataset.id}"] .handle`);
-    if (!handle) return;
-    const el = handle.closest('.row');
-    try { handle.setPointerCapture(e.pointerId); } catch {}
-    drag = { el, grab: e.clientY - el.getBoundingClientRect().top, y: e.clientY, before: rowIds().join() };
+  function startDrag(id, pointerId, y) {
+    if (ui.editingId) finishEdit(true);
+    const el = list.querySelector(`.row[data-id="${id}"]`);
+    if (!el) return;
+    try { list.setPointerCapture(pointerId); } catch {}
+    drag = { el, grab: y - el.getBoundingClientRect().top, y, before: rowIds().join() };
     el.classList.add('dragging');
     document.body.classList.add('is-dragging');
-    if (navigator.vibrate) navigator.vibrate(10);
+    if (navigator.vibrate) navigator.vibrate(15);
     drag.raf = requestAnimationFrame(dragLoop);
   }
   const rowIds = () => [...list.querySelectorAll(':scope > .row')].map(x => x.dataset.id);
@@ -774,12 +779,13 @@
     drag.raf = requestAnimationFrame(dragLoop);
   }
   function positionDrag() {
+    // Grannarna flyttas runt raden, aldrig raden själv, så att pågående pekarhändelser inte störs.
     // Mät i listans layoutkoordinater (offsetTop påverkas inte av pågående animationer).
     const el = drag.el, top = drag.y - drag.grab - list.getBoundingClientRect().top;
     for (let guard = 0; guard < 200; guard++) {
       const prev = el.previousElementSibling, next = el.nextElementSibling;
-      if (isRow(prev) && top < prev.offsetTop + prev.offsetHeight / 2) { animateSwap(prev, () => list.insertBefore(el, prev)); continue; }
-      if (isRow(next) && top + el.offsetHeight > next.offsetTop + next.offsetHeight / 2) { animateSwap(next, () => list.insertBefore(el, next.nextElementSibling)); continue; }
+      if (isRow(prev) && top < prev.offsetTop + prev.offsetHeight / 2) { animateSwap(prev, () => list.insertBefore(prev, el.nextElementSibling)); continue; }
+      if (isRow(next) && top + el.offsetHeight > next.offsetTop + next.offsetHeight / 2) { animateSwap(next, () => list.insertBefore(next, el)); continue; }
       break;
     }
     el.style.transform = `translateY(${top - el.offsetTop}px)`;
@@ -802,7 +808,7 @@
     document.body.classList.remove('is-dragging');
     const ids = rowIds();
     const changed = ids.join() !== drag.before;
-    drag = null; suppressClickUntil = Date.now() + 60;
+    drag = null; suppressClickUntil = Date.now() + 400;
     if (!changed) return;
     const vis = ids.map(byId);
     const slots = vis.map(it => data.items.indexOf(it)).sort((a, b) => a - b);
@@ -821,7 +827,7 @@
   });
 
   // =====================================================================
-  //  Ruta för taggar / status (långt tryck)
+  //  Ruta för taggar / status (dubbelklick)
   // =====================================================================
   const box = $('tagBox');
   function openTagBox(id) {
@@ -1022,7 +1028,7 @@
   $('menuBtn').addEventListener('click', () => menu.showModal());
   $('menuClose').addEventListener('click', () => menu.close());
   // Tryck utanför en ruta stänger den – men bara om trycket både började och slutade utanför
-  // (annars stängs taggrutan direkt av samma långa tryck som öppnade den).
+  // (annars stängs taggrutan direkt av samma tryck som öppnade den).
   for (const d of [box, menu]) {
     let downOutside = false;
     d.addEventListener('pointerdown', e => { downOutside = e.target === d; });
